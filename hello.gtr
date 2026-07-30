@@ -1,0 +1,25 @@
+test:
+prt "hesfhdkjfha"
+ret 10
+
+main:
+prt "hello, world"
+reg a 1
+reg b 2
+reg c
+
+sum a b c
+prt "sum {c}"
+
+sub a b c
+prt "sub {c}"
+
+mult a b c
+prt "mult {c}"
+
+div a b c
+prt "div {c}"
+
+jmp test
+# jmp's that ret will return here with the z register assigned 
+prt "{z}"
