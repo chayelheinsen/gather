@@ -1,5 +1,9 @@
+test2:
+ret 1
+
 test:
 prt "hesfhdkjfha"
+jmp test2
 ret 10
 
 main:
@@ -17,9 +21,21 @@ prt "sub {c}"
 mult a b c
 prt "mult {c}"
 
-div a b c
+div 1 2 c
 prt "div {c}"
 
 jmp test
 # jmp's that ret will return here with the z register assigned 
 prt "{z}"
+
+cmp 1 == 2
+prt "true"
+else
+prt "false"
+end
+
+cmp "1" == "1"
+prt "true"
+else
+prt "false"
+end

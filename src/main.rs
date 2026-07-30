@@ -57,8 +57,9 @@ impl Program {
       let line = self.lines[self.pointer].trim().to_string();
       self.pointer += 1;
 
+      // Skip empty lines and comments and labels
       if line.is_empty() || line.starts_with('#') || line.ends_with(":") {
-        continue; // Skip empty lines and comments and labels
+        continue;
       }
 
       let instruction = line.split_whitespace().next().unwrap_or(""); 
@@ -90,6 +91,10 @@ impl Program {
           // grab everything from within the quotes
           let args: Vec<&str> = vec![line.split('"').nth(1).unwrap_or("")];
 
+          if args[0].is_empty() {
+            return Err(Box::from(format!("Print statement is missing a string - L#{}", self.pointer)));
+          }
+
           // find variables - {} - in the string and replace them with the value of the register
           let mut output = args[0].to_string();
           while let Some(start) = output.find('{') {
@@ -97,7 +102,7 @@ impl Program {
               let var_name = &output[start + 1..start + end];
               let var_value = self.registers.get(var_name).unwrap_or(&"".to_string()).to_string();
               output.replace_range(start..start + end + 1, &var_value);
-            } 
+            }
             else {
               break; // No closing brace found
             }
@@ -126,15 +131,24 @@ impl Program {
         }
         "sum" | "sub" | "mult" | "div" => {
           let args: Vec<&str> = vec![
-            line.split_whitespace().nth(1).unwrap_or(""), 
-            line.split_whitespace().nth(2).unwrap_or(""), 
+            line.split_whitespace().nth(1).unwrap_or(""),
+            line.split_whitespace().nth(2).unwrap_or(""),
             line.split_whitespace().nth(3).unwrap_or("")
           ];
 
-          // validate that the registers exist, or that its an number if its not a register
+          // validate that the registers exist, or that it's a number if it's not a register
           let mut lhs = 0;
-          let mut rhs = 0 ;
+          let mut rhs = 0;
           
+          let output_register = args[2];
+          if output_register.is_empty() {
+            return Err(Box::from(format!("Output register is missing - L#{}", self.pointer)));
+          }
+
+          if !self.registers.contains_key(args[2]) {
+            return Err(Box::from(format!("Output register does not exist: {} - L#{}", args[2], self.pointer)));
+          }
+
           for (i, arg) in args.iter().enumerate() {
             match i {
               0 => {
@@ -177,7 +191,93 @@ impl Program {
               }
               _ => {}
             }
+
           }
+        }
+        "cmp" => {
+          let args = vec![
+            line.split_whitespace().nth(1).unwrap_or(""),
+            line.split_whitespace().nth(2).unwrap_or(""),
+            line.split_whitespace().nth(3).unwrap_or("")
+          ];
+
+          if args[0].is_empty() || args[1].is_empty() || args[2].is_empty() {
+            return Err(Box::from(format!("Comparison requires three arguments - L#{}", self.pointer)));
+          }
+
+          let lhs = if let Some(value) = self.registers.get(args[0]) {
+            value
+          } 
+          else {
+            args[0]
+          };
+
+          let operator = args[1];
+          match operator {
+            "==" | "!=" | "<" | ">" | "<=" | ">=" => {},
+            _ => {
+              return Err(Box::from(format!("Unknown comparison operator: {} - L#{}", operator, self.pointer)));
+            }
+          }
+
+          let rhs = if let Some(value) = self.registers.get(args[2]) {
+            value
+          } 
+          else {
+            args[2]
+          };
+
+          let comparison_result = match operator {
+            "==" => lhs == rhs,
+            "!=" => lhs != rhs,
+            "<" => lhs < rhs,
+            ">" => lhs > rhs,
+            "<=" => lhs <= rhs,
+            ">=" => lhs >= rhs,
+            _ => false, // This case is already handled above
+          };
+
+          if !comparison_result {
+            // find the else block and move the pointer to it
+            let mut else_pointer = self.pointer;
+            while else_pointer < self.lines.len() {
+              let else_line = self.lines[else_pointer].trim();
+              
+              if else_line.starts_with("else") {
+                self.pointer = else_pointer + 1; // Move pointer to the line after 'else'
+                break;
+              }
+
+              else_pointer += 1;
+            }
+            
+            // If no else block is found, return an error
+            if else_pointer >= self.lines.len() {
+              return Err(Box::from(format!("No else block found for comparison - L#{}", self.pointer)));
+            }
+          }
+        }
+        "else" => {
+          // Skip the else block if the comparison was true
+          let mut end_pointer = self.pointer;
+          while end_pointer < self.lines.len() {
+            let end_line = self.lines[end_pointer].trim();
+            
+            if end_line.starts_with("end") {
+              self.pointer = end_pointer + 1; // Move pointer to the line after 'end'
+              break;
+            }
+
+            end_pointer += 1;
+          }
+          
+          // If no end block is found, return an error
+          if end_pointer >= self.lines.len() {
+            return Err(Box::from(format!("No end block found for else - L#{}", self.pointer)));
+          }
+        }
+        "end" => {
+          // Do nothing, just continue execution
         }
         _ => {
           return Err(Box::from(format!("Unknown instruction: {} - L#{}", instruction, self.pointer)));
