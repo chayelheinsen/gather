@@ -10,7 +10,7 @@ ret 10
 
 main:
 prt "hello, world"
-reg a 1
+reg a 1.5
 reg b 2
 reg c
 
@@ -28,9 +28,12 @@ prt "div {c}"
 
 jmp test
 # jmp's that ret will return here with the z register assigned 
+# mov - copies value from z into a
 mov z a
+mov "hello" c
 prt "z - {z}"
 prt "a - {a}"
+prt "c - {c}"
 
 cmp 1 == 2
 prt "true"

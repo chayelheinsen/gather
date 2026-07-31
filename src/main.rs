@@ -126,8 +126,6 @@ impl Program {
 
           // If the value is not set during the instruction, set it to 0
           let value = line.split_whitespace().nth(2).unwrap_or("0");
-          // If the value is in quotes, remove the quotes
-          // value = value.split('"').nth(1).unwrap_or(value);
 
           if args[0].is_empty() {
             return Err(Box::from(format!("Register name is missing - L#{}", self.pointer)));
@@ -148,8 +146,8 @@ impl Program {
           ];
 
           // validate that the registers exist, or that it's a number if it's not a register
-          let mut lhs = 0;
-          let mut rhs = 0;
+          let mut lhs: f64 = 0.0;
+          let mut rhs: f64 = 0.0;
           
           let output_register = args[2];
           if output_register.is_empty() {
@@ -164,18 +162,18 @@ impl Program {
             match i {
               0 => {
                 if let Some(value) = self.registers.get(*arg) {
-                  lhs = value.parse::<i32>().unwrap_or(0);
+                  lhs = value.parse::<f64>().unwrap_or(0.0);
                 } 
                 else {
-                  lhs = arg.parse::<i32>().unwrap_or(0);
+                  lhs = arg.parse::<f64>().unwrap_or(0.0);
                 }
               }
               1 => {
                 if let Some(value) = self.registers.get(*arg) {
-                  rhs = value.parse::<i32>().unwrap_or(0);
+                  rhs = value.parse::<f64>().unwrap_or(0.0);
                 } 
                 else {
-                  rhs = arg.parse::<i32>().unwrap_or(0);
+                  rhs = arg.parse::<f64>().unwrap_or(0.0);
                 }
               }
               2 => {
@@ -191,7 +189,7 @@ impl Program {
                       self.registers.insert(arg.to_string(), (lhs * rhs).to_string());
                     }
                     "div" => {
-                      self.registers.insert(arg.to_string(), (lhs as f64 / rhs as f64).to_string());
+                      self.registers.insert(arg.to_string(), (lhs / rhs).to_string());
                     }
                     _ => {}
                   }
