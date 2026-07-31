@@ -1,5 +1,7 @@
 test2:
-ret 1
+prt "in test2"
+# make sure to ret unless you want to fall through
+ret
 
 test:
 prt "hesfhdkjfha"
@@ -26,7 +28,9 @@ prt "div {c}"
 
 jmp test
 # jmp's that ret will return here with the z register assigned 
-prt "{z}"
+mov z a
+prt "z - {z}"
+prt "a - {a}"
 
 cmp 1 == 2
 prt "true"
@@ -35,6 +39,15 @@ prt "false"
 end
 
 cmp "1" == "1"
+prt "true"
+else
+prt "false"
+end
+
+reg s "0"
+prt "\"{s}\""
+
+cmp s == "0"
 prt "true"
 else
 prt "false"

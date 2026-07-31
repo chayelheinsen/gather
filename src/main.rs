@@ -2,6 +2,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::collections::HashMap;
 use std::panic;
+use regex::Regex;
 
 struct Program {
   registers: HashMap<String, String>,
@@ -52,7 +53,7 @@ impl Program {
     })
   }
 
-  fn exec(&mut self) -> Result<(), Box<dyn std::error::Error>> {
+  async fn exec(&mut self) -> Result<(), Box<dyn std::error::Error>> {
     while self.pointer < self.lines.len() {
       let line = self.lines[self.pointer].trim().to_string();
       self.pointer += 1;
@@ -88,27 +89,34 @@ impl Program {
           }
         }
         "prt" => {
-          // grab everything from within the quotes
-          let args: Vec<&str> = vec![line.split('"').nth(1).unwrap_or("")];
+          let re = Regex::new(r#""((?:[^"\\]|\\.)*)""#).unwrap();
+          if let Some(caps) = re.captures(&line) {
+            let content = caps.get(1).unwrap().as_str(); // includes \" inside
 
-          if args[0].is_empty() {
+            // UNESCAPE the \" into real " for output:
+            let unescaped = content.replace("\\\"", "\"");
+
+            // find variables - {} - in the string and replace them with the value of the register
+            let mut output = unescaped;
+            while let Some(start) = output.find('{') {
+              if let Some(end) = output[start..].find('}') {
+                let var_name = &output[start + 1..start + end];
+                let var_value = self.registers
+                  .get(var_name)
+                  .unwrap_or(&"".to_string())
+                  .trim_matches('"')
+                  .to_string();
+                output.replace_range(start..start + end + 1, &var_value);
+              }
+              else {
+                break; // No closing brace found
+              }
+            }
+            println!("{}", output);
+          }
+          else {
             return Err(Box::from(format!("Print statement is missing a string - L#{}", self.pointer)));
           }
-
-          // find variables - {} - in the string and replace them with the value of the register
-          let mut output = args[0].to_string();
-          while let Some(start) = output.find('{') {
-            if let Some(end) = output[start..].find('}') {
-              let var_name = &output[start + 1..start + end];
-              let var_value = self.registers.get(var_name).unwrap_or(&"".to_string()).to_string();
-              output.replace_range(start..start + end + 1, &var_value);
-            }
-            else {
-              break; // No closing brace found
-            }
-          }
-
-          println!("{}", output);
         }
         "reg" => {
           let args: Vec<&str> = vec![
@@ -118,6 +126,8 @@ impl Program {
 
           // If the value is not set during the instruction, set it to 0
           let value = line.split_whitespace().nth(2).unwrap_or("0");
+          // If the value is in quotes, remove the quotes
+          // value = value.split('"').nth(1).unwrap_or(value);
 
           if args[0].is_empty() {
             return Err(Box::from(format!("Register name is missing - L#{}", self.pointer)));
@@ -127,6 +137,7 @@ impl Program {
             return Err(Box::from(format!("Cannot set register 'z' directly - L#{}", self.pointer)));
           }
 
+          // mov a b - copies the value of register a into register b
           self.registers.insert(args[0].to_string(), value.to_string());
         }
         "sum" | "sub" | "mult" | "div" => {
@@ -193,6 +204,38 @@ impl Program {
             }
 
           }
+        }
+        "mov" => {
+          let args: Vec<&str> = vec![
+            line.split_whitespace().nth(1).unwrap_or(""),
+            line.split_whitespace().nth(2).unwrap_or("")
+          ];
+
+          if args[0].is_empty() || args[1].is_empty() {
+            return Err(Box::from(format!("Move instruction requires two arguments - L#{}", self.pointer)));
+          }
+
+          if args[1] == "z" {
+            return Err(Box::from(format!("Cannot move to register 'z' directly - L#{}", self.pointer)));
+          }
+
+          if !self.registers.contains_key(args[1]) {
+            return Err(Box::from(format!("Unknown register: {} - L#{}", args[1], self.pointer)));
+          }
+
+          let value = if let Some(value) = self.registers.get(args[0]) {
+            value.clone()
+          } 
+          else {
+            args[0].to_string()
+          };
+
+          // copy value from first arg to second arg register
+          self.registers.insert(args[1].to_string(), value);
+        }
+        "slp" => {
+          let milliseconds = line.split_whitespace().nth(1).unwrap_or("0").parse::<u64>().unwrap_or(0);
+          tokio::time::sleep(std::time::Duration::from_millis(milliseconds)).await
         }
         "cmp" => {
           let args = vec![
@@ -299,5 +342,5 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
   )?;
 
   // Execute program
-  program.exec()
+  program.exec().await
 }
